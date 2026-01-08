@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Persetujuan Digital</title>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+<style>
+body {
+    margin: 0;
+    background: #f2f4f7;
+    font-family: Arial, sans-serif;
+}
+
+.container {
+    max-width: 520px;
+    margin: 20px auto;
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    position: relative;
+}
+
+.page {
+    min-height: 1120px; /* paksa 1 halaman A4 */
+}
+
+h2 { text-align: center; }
+
+label {
+    font-weight: bold;
+    margin-top: 12px;
+    display: block;
+}
+
+input {
+    width: 100%;
+    padding: 8px;
+    margin-top: 5px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+.info-row {
+    display: flex;
+    gap: 10px;
+}
+
+canvas {
+    margin-top: 10px;
+    width: 100%;
+    height: 200px;
+    border: 2px dashed #999;
+    border-radius: 8px;
+    background: #fff;
+    touch-action: none;
+}
+
+.btn {
+    width: 100%;
+    padding: 12px;
+    margin-top: 12px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    color: white;
+}
+
+.save { background: #4CAF50; }
+.wa { background: #25D366; display: none; }
+
+.btn-clear {
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    width: auto;
+    background: #e57373;
+    color: white;
+    border-radius: 6px;
+}
+
+.input-only { display: block; }
+.pdf-only { display: none; }
+
+.watermark {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-20deg);
+    font-size: 26px;
+    color: rgba(0,0,0,0.08);
+    font-weight: bold;
+    pointer-events: none;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ================= HALAMAN 1 ================= -->
+<div class="container page" id="dokumenArea">
+    <div class="watermark">barkasku.muarateweh</div>
+
+    <h2>SYARAT DAN KETENTUAN</h2>
+
+    <p>Dengan ini saya menyatakan bahwa:</p>
+    <ol>
+        <li>Saya menyetujui seluruh isi dokumen ini.</li>
+        <li>Data yang saya berikan adalah benar.</li>
+        <li>Tanda tangan digital ini sah secara hukum.</li>
+    </ol>
+
+    <p>Dokumen ini berlaku sejak tanggal ditandatangani.</p>
+
+    <p style="font-size:10px;color:#666;margin-top:40px">
+        Hash Dokumen: <span id="docHash"></span>
+    </p>
+</div>
+
+<!-- ================= HALAMAN 2 ================= -->
+<div class="container" id="captureArea">
+    <div class="watermark">barkasku.muarateweh</div>
+
+    <h2>PERNYATAAN PERSETUJUAN</h2>
+    <p>Saya menyatakan telah membaca dan menyetujui isi dokumen ini.</p>
+
+    <div class="input-only">
+        <label>Nama Penandatangan</label>
+        <input id="nama" placeholder="Nama Lengkap">
+
+        <div class="info-row">
+            <div style="flex:1">
+                <label>Tempat</label>
+                <input id="tempat" placeholder="Contoh: Muara Teweh">
+            </div>
+            <div style="flex:1">
+                <label>Tanggal</label>
+                <input type="date" id="tanggal">
+            </div>
+        </div>
+
+        <label style="margin-top:15px">
+            <input type="checkbox" id="setuju">
+            Saya telah membaca dan menyetujui seluruh syarat dan ketentuan
+        </label>
+    </div>
+
+    <div class="pdf-only">
+        <p><b>Nama:</b> <span id="pdfNama"></span></p>
+        <p><b>Tempat:</b> <span id="pdfTempat"></span></p>
+        <p><b>Tanggal:</b> <span id="pdfTanggal"></span></p>
+    </div>
+
+    <label>Tanda Tangan</label>
+    <canvas id="signature"></canvas>
+
+    <div class="input-only">
+        <button class="btn-clear" onclick="hapusTTD()">Hapus Tanda Tangan</button>
+    </div>
+</div>
+
+<button class="btn save" onclick="buatPDF()">💾 Simpan PDF</button>
+<button class="btn wa" id="btnWA" onclick="kirimWA()">📤 Kirim ke WhatsApp</button>
+
+<script>
+tanggal.valueAsDate = new Date();
+
+const canvas = document.getElementById("signature");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = canvas.offsetWidth * ratio;
+    canvas.height = canvas.offsetHeight * ratio;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.scale(ratio, ratio);
+}
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+let drawing = false, lastX = 0, lastY = 0;
+
+canvas.addEventListener("pointerdown", e => {
+    drawing = true;
+    canvas.setPointerCapture(e.pointerId);
+    lastX = e.offsetX;
+    lastY = e.offsetY;
+});
+
+canvas.addEventListener("pointermove", e => {
+    if (!drawing) return;
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#000";
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(e.offsetX, e.offsetY);
+    ctx.stroke();
+    lastX = e.offsetX;
+    lastY = e.offsetY;
+});
+
+canvas.addEventListener("pointerup", () => drawing = false);
+canvas.addEventListener("pointercancel", () => drawing = false);
+
+function hapusTTD() {
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    resizeCanvas();
+}
+
+function modePDF(on) {
+    document.querySelectorAll(".input-only").forEach(e => e.style.display = on ? "none" : "block");
+    document.querySelectorAll(".pdf-only").forEach(e => e.style.display = on ? "block" : "none");
+}
+
+async function generateHash(text) {
+    const data = new TextEncoder().encode(text);
+    const hash = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+
+let pdfBlob = null;
+
+async function buatPDF() {
+    if (!nama.value || !tempat.value || !tanggal.value || !setuju.checked) {
+        alert("Lengkapi data dan centang persetujuan");
+        return;
+    }
+
+    pdfNama.innerText = nama.value;
+    pdfTempat.innerText = tempat.value;
+    pdfTanggal.innerText = tanggal.value;
+
+    docHash.innerText = await generateHash(dokumenArea.innerText);
+
+    modePDF(true);
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF("p","mm","a4");
+
+    const docCanvas = await html2canvas(dokumenArea,{scale:2});
+    const docImg = docCanvas.toDataURL("image/png");
+    pdf.addImage(docImg,"PNG",0,10,210,docCanvas.height*210/docCanvas.width);
+
+    pdf.addPage();
+
+    const ttdCanvas = await html2canvas(captureArea,{scale:2});
+    const ttdImg = ttdCanvas.toDataURL("image/png");
+    pdf.addImage(ttdImg,"PNG",0,10,210,ttdCanvas.height*210/ttdCanvas.width);
+
+    pdfBlob = pdf.output("blob");
+    pdf.save("Persetujuan.pdf");
+
+    modePDF(false);
+    btnWA.style.display = "block";
+}
+
+async function kirimWA() {
+    const file = new File([pdfBlob],"Persetujuan.pdf",{type:"application/pdf"});
+    if (navigator.share && navigator.canShare({files:[file]})) {
+        await navigator.share({files:[file]});
+    } else {
+        alert("Perangkat tidak mendukung kirim file.");
+    }
+}
+</script>
+
+</body>
+</html>
